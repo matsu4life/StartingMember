@@ -8,6 +8,8 @@ struct LineupEditorView: View {
     let formation: Formation
     var customPlayerCount: Int = 0
     var recalledLineup: Lineup? = nil   // 履歴から呼び出した場合にセット
+    /// 新規に組んだスタメンを保存した直後、そのまま試合の記録を始めるときに呼ぶ（nil なら案内を出さない）
+    var onStartRecording: ((UUID) -> Void)? = nil
 
     // slot.id → player.id
     @State private var assignments: [UUID: UUID] = [:]
@@ -22,6 +24,9 @@ struct LineupEditorView: View {
     @State private var shareImage: UIImage?
     @State private var showSavedToast = false
     @State private var showResetConfirm = false
+    @State private var savedLineupID: UUID?          // この画面で保存した試合のID（2回目以降の保存は上書きにする）
+    @State private var showRecordPrompt = false
+    @State private var askedAboutRecording = false
 
     // 自由位置調整：slot.id → (xRatio, yRatio) の上書き
     @State private var positionOverrides: [UUID: CGPoint] = [:]   // pitch座標系（ピクセル）
@@ -202,6 +207,11 @@ struct LineupEditorView: View {
 
                     Button {
                         saveLineup()
+                        // 新しく組んだスタメンを初めて保存したときだけ、記録を始めるか尋ねる
+                        if onStartRecording != nil && recalledLineup == nil && !askedAboutRecording {
+                            askedAboutRecording = true
+                            showRecordPrompt = true
+                        }
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
                             showSavedToast = true
                         }
@@ -235,6 +245,14 @@ struct LineupEditorView: View {
                 .padding(.horizontal, 20)
                 .padding(.vertical, 10)
             }
+        }
+        .alert("保存しました", isPresented: $showRecordPrompt) {
+            Button("記録を始める") {
+                if let id = savedLineupID { onStartRecording?(id) }
+            }
+            Button("あとで", role: .cancel) {}
+        } message: {
+            Text("この試合の記録（得点・交代など）を、いまから始めますか？")
         }
         .overlay(alignment: .top) {
             if showSavedToast {
@@ -393,10 +411,14 @@ struct LineupEditorView: View {
             note: note
         )
         lineup.date = matchDate
-        // 履歴から呼び出した場合はIDを引き継ぎ（上書き保存）
+        // 履歴から呼び出した場合、またはこの画面で一度保存した場合は、同じIDで上書きする
+        // （毎回新しいIDで保存すると、同じ試合が履歴に何個もできてしまう）
         if let recalled = recalledLineup {
             lineup.id = recalled.id
+        } else if let saved = savedLineupID {
+            lineup.id = saved
         }
+        savedLineupID = lineup.id
         store.saveLineup(lineup, to: team.id)
     }
 

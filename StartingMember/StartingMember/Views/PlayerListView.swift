@@ -11,6 +11,8 @@ struct PlayerListView: View {
     @State private var showingLineup = false
     @State private var showingHistory = false
     @State private var showingStats = false
+    @State private var showRecordEntry = false
+    @State private var recordingTarget: UUID?
 
     private var team: Team? {
         store.teams.first { $0.id == teamID }
@@ -92,25 +94,25 @@ struct PlayerListView: View {
         // 画面下のボタン列。標準のツールバーだと文字が消えたり裏が透けたりするため自前で置く。
         // リストはこの列の上で止まるので、ボタンの裏に選手アイコンが回り込まない。
         .safeAreaInset(edge: .bottom) {
-            HStack(spacing: 10) {
-                Button { showingHistory = true } label: {
-                    BottomBarLabel(systemImage: "clock.arrow.circlepath", title: "履歴")
-                }
-                Button { showingStats = true } label: {
-                    BottomBarLabel(systemImage: "chart.bar.xaxis", title: "成績")
-                }
-                Spacer(minLength: 8)
-                Button { showingLineup = true } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "sportscourt.fill")
-                        Text("スタメンを組む").font(.subheadline.weight(.semibold)).lineLimit(1)
+            VStack(spacing: 8) {
+                // 上段：見返すための入口
+                HStack(spacing: 10) {
+                    Button { showingHistory = true } label: {
+                        BottomBarLabel(systemImage: "clock.arrow.circlepath", title: "履歴")
                     }
-                    .fixedSize()
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .background(Color.accentColor, in: Capsule())
-                    .foregroundColor(.white)
-                    .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+                    Button { showingStats = true } label: {
+                        BottomBarLabel(systemImage: "chart.bar.xaxis", title: "成績")
+                    }
+                    Spacer(minLength: 0)
+                }
+                // 下段：いちばんよく使う操作（親指が届く位置）
+                HStack(spacing: 10) {
+                    Button { showRecordEntry = true } label: {
+                        BottomActionLabel(systemImage: "square.and.pencil", title: "試合を記録", color: Color(red: 0.13, green: 0.65, blue: 0.33))
+                    }
+                    Button { showingLineup = true } label: {
+                        BottomActionLabel(systemImage: "sportscourt.fill", title: "スタメンを組む", color: .accentColor)
+                    }
                 }
             }
             .buttonStyle(.plain)
@@ -167,16 +169,36 @@ struct PlayerListView: View {
                 .environmentObject(store)
         }
         .sheet(isPresented: $showingLineup) {
-            LineupSetupView(teamID: teamID)
+            LineupSetupView(teamID: teamID, onStartRecording: { id in
+                showingLineup = false
+                startRecording(id)
+            })
                 .environmentObject(store)
         }
         .sheet(isPresented: $showingHistory) {
             HistorySheetWrapper(teamID: teamID)
                 .environmentObject(store)
         }
+        .sheet(isPresented: $showRecordEntry) {
+            RecordEntrySheet(teamID: teamID) { id in
+                showRecordEntry = false
+                startRecording(id)
+            }
+            .environmentObject(store)
+        }
+        .navigationDestination(item: $recordingTarget) { id in
+            MatchLiveInputView(teamID: teamID, lineupID: id)
+        }
         .sheet(isPresented: $showingStats) {
             SeasonStatsSheet(teamID: teamID)
                 .environmentObject(store)
+        }
+    }
+
+    /// シートが閉じ終わってから、記録画面へ進む（閉じる途中で遷移すると失敗することがあるため）
+    private func startRecording(_ id: UUID) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+            recordingTarget = id
         }
     }
 
@@ -296,6 +318,27 @@ struct BottomBarLabel: View {
         .padding(.vertical, 10)
         .background(Color(.systemBackground), in: Capsule())
         .overlay(Capsule().stroke(Color(.separator), lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+    }
+}
+
+
+/// 下段の大きな操作ボタン
+struct BottomActionLabel: View {
+    let systemImage: String
+    let title: String
+    let color: Color
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: systemImage)
+            Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
+        }
+        .fixedSize()
+        .padding(.vertical, 13)
+        .frame(maxWidth: .infinity)
+        .background(color, in: Capsule())
+        .foregroundColor(.white)
         .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
     }
 }

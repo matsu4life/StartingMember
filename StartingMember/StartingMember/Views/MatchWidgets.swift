@@ -158,6 +158,11 @@ struct EventFlowSheet: View {
         return ids.isEmpty ? [] : sortedPlayers.filter { !ids.contains($0.id) }
     }
 
+    /// 先発を登録していない試合では「ピッチ上」の区別ができないので、ただ「選手」と出す
+    private var onFieldTitle: String {
+        lineup.assignments.isEmpty && (lineup.record?.events.isEmpty ?? true) ? "選手" : "ピッチ上"
+    }
+
     private var title: String {
         switch (kind, step) {
         case (.goal, 1): return "アシストは？"
@@ -185,15 +190,15 @@ struct EventFlowSheet: View {
                         section(bench.isEmpty ? "ベンチ・控え" : "ベンチ", bench.isEmpty ? rest : bench) { pickIn($0) }
                         if !bench.isEmpty { section("その他", rest, dim: true) { pickIn($0) } }
                     case (.goal, 1):
-                        section("ピッチ上", onField.filter { $0.id != firstID }) { completeGoal(assist: $0.id) }
+                        section(onFieldTitle, onField.filter { $0.id != firstID }) { completeGoal(assist: $0.id) }
                         section("ベンチ・その他", offField, dim: true) { completeGoal(assist: $0.id) }
                     case (.goal, _):
-                        section("ピッチ上", onField) { chooseScorer($0.id) }
+                        section(onFieldTitle, onField) { chooseScorer($0.id) }
                         section("ベンチ・その他", offField, dim: true) { chooseScorer($0.id) }
                     case (.sub, _):
-                        section("ピッチ上", onField) { pickOut($0) }
+                        section(onFieldTitle, onField) { pickOut($0) }
                     default:
-                        section("ピッチ上", onField) { completeSingle($0.id) }
+                        section(onFieldTitle, onField) { completeSingle($0.id) }
                         section("ベンチ・その他", offField, dim: true) { completeSingle($0.id) }
                     }
                 }

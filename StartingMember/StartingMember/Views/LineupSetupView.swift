@@ -4,6 +4,8 @@ struct LineupSetupView: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.dismiss) var dismiss
     let teamID: UUID
+    /// 保存した試合の記録をそのまま始めたいときに呼ばれる（呼び出し側が記録画面へ進める）
+    var onStartRecording: ((UUID) -> Void)? = nil
 
     @State private var format: GameFormat = .eleven
     @State private var selectedFormation: Formation?
@@ -88,7 +90,8 @@ struct LineupSetupView: View {
                 LineupEditorView(
                     team: store.teams.first { $0.id == teamID }!,
                     formation: resolvedFormation,
-                    customPlayerCount: format == .custom ? customCount : 0
+                    customPlayerCount: format == .custom ? customCount : 0,
+                    onStartRecording: onStartRecording
                 )
             }
             .onAppear {
