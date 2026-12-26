@@ -34,6 +34,12 @@ struct SplashView: View {
                             Text("StartingMember")
                                 .font(.system(size: 26, weight: .bold, design: .rounded))
                                 .foregroundColor(.white)
+                            // スタメン作成だけでなく試合の記録もできるアプリになったので副題で示す
+                            Text("LINEUP & MATCH RECORD")
+                                .font(.system(size: 11, weight: .semibold))
+                                .tracking(2.5)
+                                .foregroundColor(Color(red: 0.38, green: 0.65, blue: 1.0))
+                                .padding(.top, 2)
                             Text("スタメンを、共有しよう。")
                                 .font(.system(size: 13, weight: .regular))
                                 .foregroundColor(.white.opacity(0.5))

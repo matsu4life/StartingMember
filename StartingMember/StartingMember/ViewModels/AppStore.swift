@@ -134,7 +134,10 @@ class AppStore: ObservableObject {
 
     func saveLineup(_ lineup: Lineup, to teamID: UUID) {
         guard let index = teams.firstIndex(where: { $0.id == teamID }) else { return }
+        var lineup = lineup
         if let lIndex = teams[index].lineupHistory.firstIndex(where: { $0.id == lineup.id }) {
+            // スタメン編集画面は試合記録を扱わないので、既存の記録を引き継ぐ
+            if lineup.record == nil { lineup.record = teams[index].lineupHistory[lIndex].record }
             teams[index].lineupHistory[lIndex] = lineup
         } else {
             teams[index].lineupHistory.insert(lineup, at: 0)
@@ -144,8 +147,79 @@ class AppStore: ObservableObject {
 
     func deleteLineup(id: UUID, from teamID: UUID) {
         guard let index = teams.firstIndex(where: { $0.id == teamID }) else { return }
+        for l in teams[index].lineupHistory where l.id == id {
+            l.record?.photoFiles.forEach { deleteMatchPhoto($0) }
+        }
         teams[index].lineupHistory.removeAll { $0.id == id }
         save()
+    }
+
+    // MARK: - 試合記録
+
+    func lineup(id: UUID, in teamID: UUID) -> Lineup? {
+        teams.first { $0.id == teamID }?.lineupHistory.first { $0.id == id }
+    }
+
+    /// 記録を更新して保存する（変更のたびに呼んでよい）
+    func updateRecord(lineupID: UUID, in teamID: UUID,
+                      defaultMatchMinutes: Int? = nil,
+                      _ change: (inout MatchRecord) -> Void) {
+        guard let t = teams.firstIndex(where: { $0.id == teamID }),
+              let l = teams[t].lineupHistory.firstIndex(where: { $0.id == lineupID }) else { return }
+        let lineup = teams[t].lineupHistory[l]
+        var record = lineup.record
+            ?? MatchRecord(matchMinutes: defaultMatchMinutes ?? lineup.gameFormat.defaultMatchMinutes)
+        change(&record)
+        teams[t].lineupHistory[l].record = record
+        save()
+    }
+
+    // 試合写真は teams.json を膨らませないよう別ファイルで保存する
+    private var matchPhotoDir: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("match_photos", isDirectory: true)
+    }
+
+    func matchPhotoURL(_ name: String) -> URL {
+        matchPhotoDir.appendingPathComponent(name)
+    }
+
+    /// 写真を縮小して保存し、ファイル名を返す
+    func addMatchPhoto(_ image: UIImage) -> String? {
+        try? FileManager.default.createDirectory(at: matchPhotoDir, withIntermediateDirectories: true)
+        let maxSide: CGFloat = 1600
+        let scale = min(1, maxSide / max(image.size.width, image.size.height))
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        let resized = scale < 1
+            ? UIGraphicsImageRenderer(size: size, format: format).image { _ in
+                image.draw(in: CGRect(origin: .zero, size: size))
+            }
+            : image
+        guard let data = resized.jpegData(compressionQuality: 0.8) else { return nil }
+        let name = UUID().uuidString + ".jpg"
+        do {
+            try data.write(to: matchPhotoURL(name), options: .atomic)
+            return name
+        } catch {
+            return nil
+        }
+    }
+
+    /// 編集した写真を新しいファイルとして保存し、元の写真と置き換える。
+    /// （同じファイル名で上書きすると、一覧のサムネイルが古いまま残るため、名前を変える）
+    func replaceMatchPhoto(old: String, with image: UIImage, lineupID: UUID, in teamID: UUID) {
+        guard let new = addMatchPhoto(image) else { return }
+        updateRecord(lineupID: lineupID, in: teamID) { r in
+            if let i = r.photoFiles.firstIndex(of: old) { r.photoFiles[i] = new }
+            if r.coverPhoto == old { r.coverPhoto = new }
+        }
+        deleteMatchPhoto(old)
+    }
+
+    func deleteMatchPhoto(_ name: String) {
+        try? FileManager.default.removeItem(at: matchPhotoURL(name))
     }
 
     // MARK: - 永続化（端末ローカルのみ）

@@ -12,6 +12,7 @@ struct Lineup: Identifiable, Codable {
     var selectedStaffIDs: [UUID] = []
     var pitchStyle: PitchStyle = .stripes
     var note: String = ""
+    var record: MatchRecord? = nil      // 試合の記録（アーカイブ）。未入力なら nil
 
     init(opponentName: String = "",
          gameFormat: GameFormat = .eleven,
@@ -44,6 +45,7 @@ struct Lineup: Identifiable, Codable {
         selectedStaffIDs  = try c.decodeIfPresent([UUID].self,       forKey: .selectedStaffIDs) ?? []
         pitchStyle        = try c.decodeIfPresent(PitchStyle.self,   forKey: .pitchStyle)       ?? .stripes
         note              = try c.decodeIfPresent(String.self,        forKey: .note)             ?? ""
+        record            = try c.decodeIfPresent(MatchRecord.self,   forKey: .record)
     }
 }
 

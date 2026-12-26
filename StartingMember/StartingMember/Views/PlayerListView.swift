@@ -10,6 +10,7 @@ struct PlayerListView: View {
     @State private var showingNewStaff = false
     @State private var showingLineup = false
     @State private var showingHistory = false
+    @State private var showingStats = false
 
     private var team: Team? {
         store.teams.first { $0.id == teamID }
@@ -88,6 +89,47 @@ struct PlayerListView: View {
             .scrollContentBackground(store.backgroundImageData != nil ? .hidden : .visible)
         }
         .navigationTitle(team?.name ?? "選手")
+        // 画面下のボタン列。標準のツールバーだと文字が消えたり裏が透けたりするため自前で置く。
+        // リストはこの列の上で止まるので、ボタンの裏に選手アイコンが回り込まない。
+        .safeAreaInset(edge: .bottom) {
+            HStack(spacing: 10) {
+                Button { showingHistory = true } label: {
+                    BottomBarLabel(systemImage: "clock.arrow.circlepath", title: "履歴")
+                }
+                Button { showingStats = true } label: {
+                    BottomBarLabel(systemImage: "chart.bar.xaxis", title: "成績")
+                }
+                Spacer(minLength: 8)
+                Button { showingLineup = true } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "sportscourt.fill")
+                        Text("スタメンを組む").font(.subheadline.weight(.semibold)).lineLimit(1)
+                    }
+                    .fixedSize()
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(Color.accentColor, in: Capsule())
+                    .foregroundColor(.white)
+                    .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+                }
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 6)
+            // ボタンの裏をリストが通って見えないよう、列そのものを不透明にする。
+            // 背景写真を設定している場合だけは、写真を残すため薄い素材にする。
+            .background {
+                Group {
+                    if store.backgroundImageData == nil {
+                        Color(.systemGroupedBackground)
+                    } else {
+                        Rectangle().fill(.regularMaterial)
+                    }
+                }
+                .ignoresSafeArea(edges: .bottom)
+            }
+        }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
@@ -104,33 +146,6 @@ struct PlayerListView: View {
                 } label: {
                     Image(systemName: "plus")
                 }
-            }
-            ToolbarItem(placement: .bottomBar) {
-                Button {
-                    showingHistory = true
-                } label: {
-                    Label("履歴", systemImage: "clock.arrow.circlepath")
-                }
-            }
-            ToolbarItem(placement: .bottomBar) {
-                Spacer()
-            }
-            ToolbarItem(placement: .bottomBar) {
-                Button {
-                    showingLineup = true
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "sportscourt.fill")
-                        Text("スタメンを組む")
-                            .fontWeight(.semibold)
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 10)
-                    .background(Color.accentColor)
-                    .foregroundColor(.white)
-                    .clipShape(Capsule())
-                }
-                .buttonStyle(.plain)
             }
         }
         .sheet(isPresented: $showingNew) {
@@ -157,6 +172,10 @@ struct PlayerListView: View {
         }
         .sheet(isPresented: $showingHistory) {
             HistorySheetWrapper(teamID: teamID)
+                .environmentObject(store)
+        }
+        .sheet(isPresented: $showingStats) {
+            SeasonStatsSheet(teamID: teamID)
                 .environmentObject(store)
         }
     }
@@ -257,5 +276,26 @@ struct PlayerRow: View {
                 .font(.headline).foregroundColor(.secondary)
         }
         .padding(.vertical, 4)
+    }
+}
+
+
+/// 下のバー用の不透明なカプセル（裏が透けない）
+struct BottomBarLabel: View {
+    let systemImage: String
+    let title: String
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: systemImage)
+            Text(title).font(.subheadline).lineLimit(1)
+        }
+        .fixedSize()
+        .foregroundColor(.primary)
+        .padding(.horizontal, 13)
+        .padding(.vertical, 10)
+        .background(Color(.systemBackground), in: Capsule())
+        .overlay(Capsule().stroke(Color(.separator), lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
     }
 }
