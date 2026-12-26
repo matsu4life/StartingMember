@@ -146,21 +146,28 @@ struct EventFlowSheet: View {
     private var sortedPlayers: [Player] { team.players.sorted { $0.number < $1.number } }
 
     /// 現在ピッチにいる選手。先発が未登録の試合は全選手を候補にする。
+    /// 先発（スタメン）を登録している試合か。
+    /// 登録していなければ、「いまピッチにいるのは誰か」は分からないので、
+    /// ピッチ上／ベンチの区別はせず、いつでも全選手を候補にする。
+    private var hasStarters: Bool { !lineup.assignments.isEmpty }
+
     private var onFieldIDs: Set<UUID> {
         onFieldNow(lineup: lineup, events: lineup.record?.events ?? [])
     }
     private var onField: [Player] {
+        guard hasStarters else { return sortedPlayers }
         let ids = onFieldIDs
-        return ids.isEmpty ? sortedPlayers : sortedPlayers.filter { ids.contains($0.id) }
+        return sortedPlayers.filter { ids.contains($0.id) }
     }
     private var offField: [Player] {
+        guard hasStarters else { return [] }
         let ids = onFieldIDs
-        return ids.isEmpty ? [] : sortedPlayers.filter { !ids.contains($0.id) }
+        return sortedPlayers.filter { !ids.contains($0.id) }
     }
 
     /// 先発を登録していない試合では「ピッチ上」の区別ができないので、ただ「選手」と出す
     private var onFieldTitle: String {
-        lineup.assignments.isEmpty && (lineup.record?.events.isEmpty ?? true) ? "選手" : "ピッチ上"
+        hasStarters ? "ピッチ上" : "選手"
     }
 
     private var title: String {
@@ -183,6 +190,9 @@ struct EventFlowSheet: View {
                     }
 
                     switch (kind, step) {
+                    case (.sub, 1) where !hasStarters:
+                        // 先発未登録：ピッチの内外が分からないので、OUTに選んだ選手以外の全員から選ぶ
+                        section("選手", sortedPlayers.filter { $0.id != firstID }) { pickIn($0) }
                     case (.sub, 1):
                         // IN: ピッチ外の選手。ベンチ指定があればそれを先に出す
                         let bench = offField.filter { lineup.benchPlayerIDs.contains($0.id) }
