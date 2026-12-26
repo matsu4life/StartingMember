@@ -14,6 +14,7 @@ struct SeasonStatsView: View {
     @State private var kinds: Set<MatchKind> = Set(MatchKind.allCases)
     @State private var sortColumn: Column = .goals
     @State private var ascending = false
+    @State private var showExport = false
 
     private var team: Team? { store.teams.first { $0.id == teamID } }
 
@@ -130,6 +131,23 @@ struct SeasonStatsView: View {
             .padding(16)
         }
         .background(Color(.systemGroupedBackground))
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { showExport = true } label: {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .accessibilityLabel("AIに渡す（書き出し）")
+            }
+        }
+        .sheet(isPresented: $showExport) {
+            ExportSheet(
+                title: "シーズン成績を書き出す",
+                kind: .markdown,
+                fileBaseName: "シーズン成績"
+            ) { mode in
+                seasonMarkdown(team: team, season: season, startMonth: startMonth, kinds: kinds, mode: mode)
+            }
+        }
     }
 
     // MARK: 部品

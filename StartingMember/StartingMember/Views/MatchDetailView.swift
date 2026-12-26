@@ -9,6 +9,7 @@ struct MatchDetailView: View {
     let lineupID: UUID
 
     @State private var showInfoEditor = false
+    @State private var showExport = false
     @State private var showCommentEditor = false
     @State private var showEditor = false
     @State private var editingEvent: MatchEvent?
@@ -40,6 +41,9 @@ struct MatchDetailView: View {
                     Button { showEditor = true } label: {
                         Label("スタメンを開く", systemImage: "sportscourt")
                     }
+                    Button { showExport = true } label: {
+                        Label("AIに渡す（書き出し）", systemImage: "square.and.arrow.up")
+                    }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
@@ -54,6 +58,17 @@ struct MatchDetailView: View {
         .sheet(isPresented: $showInfoEditor) {
             if let lineup {
                 MatchInfoEditSheet(teamID: teamID, lineup: lineup)
+            }
+        }
+        .sheet(isPresented: $showExport) {
+            if let team, let lineup {
+                ExportSheet(
+                    title: "試合を書き出す",
+                    kind: .markdown,
+                    fileBaseName: "試合記録"
+                ) { mode in
+                    matchMarkdown(team: team, lineup: lineup, mode: mode)
+                }
             }
         }
         .sheet(isPresented: $showCommentEditor) {
@@ -261,6 +276,7 @@ struct MatchDetailView: View {
     }
 
     private func timing(_ l: PlayerMatchLine, matchMinutes: Int) -> String {
+        if !l.timeKnown { return "時間不明" }
         var parts: [String] = []
         if !l.started, let i = l.minuteIn { parts.append("\(i)' IN") }
         if let o = l.minuteOut { parts.append("\(o)' OUT") }

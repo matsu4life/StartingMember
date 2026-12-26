@@ -13,6 +13,10 @@ struct PlayerMatchLine {
     var reds = 0
     var ownGoals = 0
 
+    /// 出場時間が分かるか。先発、または途中出場の分が記録されている場合だけ分かる。
+    /// （スタメン未登録の試合で、得点やアシストだけ記録された選手などは「不明」）
+    var timeKnown: Bool { started || minuteIn != nil }
+
     func minutesPlayed(matchMinutes: Int) -> Int {
         max(0, (minuteOut ?? matchMinutes) - (minuteIn ?? 0))
     }
@@ -138,7 +142,7 @@ func summarize(team: Team, season: Int, startMonth: Int,
                                     number: p?.number ?? 0)
             stat.appearances += 1
             if line.started { stat.starts += 1 }
-            stat.minutes += line.minutesPlayed(matchMinutes: r.matchMinutes)
+            if line.timeKnown { stat.minutes += line.minutesPlayed(matchMinutes: r.matchMinutes) }
             stat.goals += line.goals
             stat.assists += line.assists
             stat.yellows += line.yellows
