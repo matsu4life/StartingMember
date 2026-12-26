@@ -9,9 +9,9 @@ struct TeamListView: View {
     @State private var settingsTarget: Team?
     @State private var renameTarget: Team?
     @State private var renameText = ""
-    @State private var bgPhotoItem: PhotosPickerItem?
-    @State private var showBgPicker = false
-    @State private var showBgSettings = false
+    @State private var showSettings = false
+    @State private var showOnboarding = false
+    @AppStorage("hasSeenOnboarding") private var hasSeenOnboarding = false
 
     private var hasBG: Bool { store.backgroundImageData != nil }
 
@@ -118,7 +118,12 @@ struct TeamListView: View {
                     }
                 }
                 ToolbarItem(placement: .topBarLeading) {
-                    bgMenu
+                    Button {
+                        showSettings = true
+                    } label: {
+                        Image(systemName: "gearshape")
+                    }
+                    .accessibilityLabel("設定")
                 }
             }
             .alert("新しいチーム", isPresented: $showingNewTeam) {
@@ -133,9 +138,16 @@ struct TeamListView: View {
                 TeamSettingsView(team: team)
                     .environmentObject(store)
             }
-            .sheet(isPresented: $showBgSettings) {
-                BackgroundSettingsSheet()
+            .sheet(isPresented: $showSettings) {
+                SettingsView()
                     .environmentObject(store)
+            }
+            // 初めて起動したときだけ、短い案内を出す
+            .fullScreenCover(isPresented: $showOnboarding) {
+                OnboardingView { hasSeenOnboarding = true }
+            }
+            .onAppear {
+                if !hasSeenOnboarding { showOnboarding = true }
             }
             .alert("チーム名を変更", isPresented: Binding(
                 get: { renameTarget != nil },
@@ -151,43 +163,7 @@ struct TeamListView: View {
                 }
                 Button("キャンセル", role: .cancel) { renameTarget = nil }
             }
-            .onChange(of: bgPhotoItem) { _, item in
-                Task {
-                    guard let item,
-                          let data = try? await item.loadTransferable(type: Data.self),
-                          let img  = UIImage(data: data) else { return }
-                    bgPhotoItem = nil
-                    store.setBackground(img)
-                }
-            }
         }
-    }
-
-    @ViewBuilder
-    private var bgMenu: some View {
-        Menu {
-            Button {
-                showBgPicker = true
-            } label: {
-                Label(hasBG ? "背景写真を変更" : "背景写真を設定", systemImage: "photo")
-            }
-            if hasBG {
-                Button {
-                    showBgSettings = true
-                } label: {
-                    Label("背景を調整", systemImage: "slider.horizontal.3")
-                }
-                Button(role: .destructive) {
-                    store.clearBackground()
-                } label: {
-                    Label("背景をデフォルトに戻す", systemImage: "xmark.circle")
-                }
-            }
-        } label: {
-            Image(systemName: hasBG ? "photo.fill" : "photo")
-                .font(.system(size: 16))
-        }
-        .photosPicker(isPresented: $showBgPicker, selection: $bgPhotoItem, matching: .images)
     }
 }
 
