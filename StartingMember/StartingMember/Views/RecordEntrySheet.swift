@@ -71,6 +71,7 @@ struct RecordEntrySheet: View {
                 Section {
                     TextField("対戦相手（任意）", text: $opponent)
                     DatePicker("試合日", selection: $date, displayedComponents: .date)
+                        .environment(\.locale, Locale(identifier: "ja_JP"))
                     Picker("試合形式", selection: $formatRaw) {
                         ForEach(Self.formats, id: \.rawValue) { f in
                             Text(f.rawValue).tag(f.rawValue)

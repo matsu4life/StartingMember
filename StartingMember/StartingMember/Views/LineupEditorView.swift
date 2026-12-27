@@ -77,6 +77,7 @@ struct LineupEditorView: View {
                             .font(.caption)
                             .foregroundColor(.white.opacity(0.5))
                         DatePicker("", selection: $matchDate, displayedComponents: .date)
+                            .environment(\.locale, Locale(identifier: "ja_JP"))
                             .labelsHidden()
                             .colorScheme(.dark)
                             .scaleEffect(0.85)
