@@ -27,6 +27,7 @@ struct LineupEditorView: View {
     @State private var savedLineupID: UUID?          // この画面で保存した試合のID（2回目以降の保存は上書きにする）
     @State private var showRecordPrompt = false
     @State private var askedAboutRecording = false
+    @State private var showSaveChoice = false      // 呼び出した試合を上書きするか、新しい試合にするか
 
     // 自由位置調整：slot.id → (xRatio, yRatio) の上書き
     @State private var positionOverrides: [UUID: CGPoint] = [:]   // pitch座標系（ピクセル）
@@ -207,19 +208,10 @@ struct LineupEditorView: View {
                     Spacer()
 
                     Button {
-                        saveLineup()
-                        // 新しく組んだスタメンを初めて保存したときだけ、記録を始めるか尋ねる
-                        if onStartRecording != nil && recalledLineup == nil && !askedAboutRecording {
-                            askedAboutRecording = true
-                            showRecordPrompt = true
-                        }
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
-                            showSavedToast = true
-                        }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
-                            withAnimation(.easeOut(duration: 0.3)) {
-                                showSavedToast = false
-                            }
+                        if needsSaveChoice {
+                            showSaveChoice = true
+                        } else {
+                            performSave()
                         }
                     } label: {
                         Label("保存", systemImage: "checkmark")
@@ -229,6 +221,15 @@ struct LineupEditorView: View {
                             .background(Color.white.opacity(0.15))
                             .foregroundColor(.white)
                             .clipShape(Capsule())
+                    }
+                    .confirmationDialog("どのように保存しますか？", isPresented: $showSaveChoice, titleVisibility: .visible) {
+                        Button("新しい試合として保存") { performSave(asNew: true) }
+                        Button("呼び出した試合を上書き", role: .destructive) { performSave() }
+                        Button("キャンセル", role: .cancel) {}
+                    } message: {
+                        if let recalled = recalledLineup {
+                            Text("呼び出した試合：\(recalledTitle(recalled))\n前の試合を残す場合は「新しい試合として保存」を選んでください。")
+                        }
                     }
 
                     Button {
@@ -397,7 +398,38 @@ struct LineupEditorView: View {
 
     // MARK: - 保存・共有
 
-    private func saveLineup() {
+    /// 呼び出した試合をそのまま上書きすると、前の試合が失われるおそれがあるか。
+    /// 結果が入っている試合か、日付・相手を変えた場合は、保存の前に尋ねる（一度保存した後は尋ねない）。
+    private var needsSaveChoice: Bool {
+        guard let recalled = recalledLineup, savedLineupID == nil else { return false }
+        return recalled.record?.isPlayed == true
+            || !Calendar.current.isDate(matchDate, inSameDayAs: recalled.date)
+            || opponentName != recalled.opponentName
+    }
+
+    private func recalledTitle(_ lineup: Lineup) -> String {
+        let date = lineup.date.formatted(.dateTime.month().day().locale(Locale(identifier: "ja_JP")))
+        return lineup.opponentName.isEmpty ? date : "\(date) vs \(lineup.opponentName)"
+    }
+
+    private func performSave(asNew: Bool = false) {
+        saveLineup(asNew: asNew)
+        // 新しく組んだスタメンを初めて保存したときだけ、記録を始めるか尋ねる
+        if onStartRecording != nil && recalledLineup == nil && !askedAboutRecording {
+            askedAboutRecording = true
+            showRecordPrompt = true
+        }
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+            showSavedToast = true
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
+            withAnimation(.easeOut(duration: 0.3)) {
+                showSavedToast = false
+            }
+        }
+    }
+
+    private func saveLineup(asNew: Bool) {
         let assignmentList = assignments.map {
             PositionAssignment(slotID: $0.key, playerID: $0.value)
         }
@@ -412,12 +444,11 @@ struct LineupEditorView: View {
             note: note
         )
         lineup.date = matchDate
-        // 履歴から呼び出した場合、またはこの画面で一度保存した場合は、同じIDで上書きする
-        // （毎回新しいIDで保存すると、同じ試合が履歴に何個もできてしまう）
-        if let recalled = recalledLineup {
-            lineup.id = recalled.id
-        } else if let saved = savedLineupID {
-            lineup.id = saved
+        // この画面で一度保存した場合、または履歴から呼び出した場合は、同じIDで上書きする
+        // （毎回新しいIDで保存すると、同じ試合が履歴に何個もできてしまう）。
+        // 「新しい試合として保存」を選んだときは新しいIDのままにし、以後はそのIDに上書きする
+        if !asNew, let id = savedLineupID ?? recalledLineup?.id {
+            lineup.id = id
         }
         savedLineupID = lineup.id
         store.saveLineup(lineup, to: team.id)
